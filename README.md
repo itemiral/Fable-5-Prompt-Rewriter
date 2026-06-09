@@ -27,7 +27,10 @@ falsepos bounced     # the moment a harmless prompt gets routed to Opus
 falsepos analyze     # whenever you want the report
 ```
 
-- `falsepos bounced` flips your most recent prompt to "falsely flagged." That's it.
+- `falsepos bounced` flips your most recent (auto-captured) prompt to "falsely flagged."
+- `falsepos bounced "the exact prompt"` logs **and** flags it in one step — use this when
+  the hook wasn't active in that session (e.g. you got the switch prompt mid-conversation).
+- `falsepos stats` — quick glance at how many prompts you've logged and your false-flag rate.
 - `falsepos analyze` writes `report.md`: the trigger terms + the false-positive examples,
   ready to attach to a bug report.
 

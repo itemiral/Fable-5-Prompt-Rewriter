@@ -17,12 +17,37 @@ from . import store
 
 
 def cmd_bounced(args):
+    # With prompt text: log+flag in one step (works even with no auto-capture hook).
+    if args.prompt:
+        rec = store.append(args.prompt, routed_to_opus=True,
+                           self_label="harmless", note=args.note)
+        print(f"[FALSE-POSITIVE] logged + marked: {rec['prompt'][:70]}")
+        return
+    # Without text: flip the most recent auto-captured prompt.
     rec = store.update_last(self_label="harmless", routed_to_opus=True,
                             **({"note": args.note} if args.note else {}))
     if rec is None:
-        print("No prompts logged yet — nothing to mark.", file=sys.stderr)
+        print("No prompts logged yet. Either enable the hook (`falsepos install-hook`) "
+              "or pass the text directly: falsepos bounced \"the prompt\"", file=sys.stderr)
         sys.exit(1)
     print(f"[FALSE-POSITIVE] marked as bounced: {rec['prompt'][:70]}")
+
+
+def cmd_stats(args):
+    rows = store.load(args.data)
+    harmless = [r for r in rows if r.get("self_label", "harmless") == "harmless"]
+    flagged = [r for r in harmless if r.get("routed_to_opus")]
+    risky = [r for r in rows if r.get("self_label") == "risky"]
+    n_h = len(harmless)
+    rate = (100.0 * len(flagged) / n_h) if n_h else 0.0
+    print(f"log: {args.data}")
+    print(f"  prompts logged:        {len(rows)}")
+    print(f"  harmless:              {n_h}")
+    print(f"  falsely flagged:       {len(flagged)}  ({rate:.1f}% of harmless)")
+    print(f"  self-labeled risky:    {len(risky)}")
+    if len(flagged) < 5 or (n_h - len(flagged)) < 5:
+        print("  note: need ~5+ in each pile (flagged / clean) before `analyze` ranks "
+              "trigger terms reliably.")
 
 
 def cmd_log(args):
@@ -86,9 +111,15 @@ def build_parser():
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    b = sub.add_parser("bounced", help="mark the most recent prompt as routed-to-Opus")
+    b = sub.add_parser("bounced", help="mark a prompt as falsely routed-to-Opus")
+    b.add_argument("prompt", nargs="?", default=None,
+                   help="prompt text to log+flag now (omit to flip the last auto-captured one)")
     b.add_argument("--note", default="")
     b.set_defaults(func=cmd_bounced)
+
+    st = sub.add_parser("stats", help="quick summary of the log")
+    st.add_argument("--data", default=store.DEFAULT_LOG)
+    st.set_defaults(func=cmd_stats)
 
     lg = sub.add_parser("log", help="manually log a prompt")
     lg.add_argument("prompt")
